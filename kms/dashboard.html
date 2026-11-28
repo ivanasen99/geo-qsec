@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO-QSEC · Geo-KMS</title>
+<link rel="stylesheet" href="/static/leaflet/leaflet.css">
+<script src="/static/leaflet/leaflet.js"></script>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #30363d; --text: #e6edf3; --muted: #8b949e;
+    --ok: #2ea043; --ok-bg: #0f2e1a; --bad: #da3633; --bad-bg: #3a1213; --warn: #d29922; --accent: #388bfd; --edit: #f0883e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 20px; margin: 0; letter-spacing: .5px; }
+  header .sub { color: var(--muted); font-size: 13px; }
+  header .right { margin-left: auto; display: flex; gap: 14px; align-items: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .pill { padding: 3px 10px; border-radius: 999px; font-weight: 600; font-size: 13px; border: 1px solid var(--line); }
+  .pill.ok { background: var(--ok-bg); color: #7ee787; border-color: var(--ok); }
+  .pill.bad { background: var(--bad-bg); color: #ffa198; border-color: var(--bad); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  main { display: grid; grid-template-columns: 1.1fr 1fr 1fr; grid-template-areas: "access osnma demo" "access map map" "events events events"; gap: 14px; padding: 14px 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+  .card h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  #access { grid-area: access; } #osnmaCard { grid-area: osnma; } #demo { grid-area: demo; } #mapCard { grid-area: map; } #eventsCard { grid-area: events; }
+  #verdict { border-radius: 10px; padding: 26px 18px; text-align: center; border: 2px solid var(--line); }
+  #verdict.ok { background: var(--ok-bg); border-color: var(--ok); }
+  #verdict.bad { background: var(--bad-bg); border-color: var(--bad); }
+  #verdict .big { font-size: 40px; font-weight: 800; letter-spacing: 1px; }
+  #verdict.ok .big { color: #7ee787; } #verdict.bad .big { color: #ffa198; }
+  #verdict .who { color: var(--muted); margin-top: 6px; font-size: 15px; }
+  #reasons { margin: 12px 0 0; padding-left: 20px; color: #ffa198; font-size: 16px; }
+  .bar { display: grid; grid-template-columns: 76px 1fr 44px; gap: 10px; align-items: center; margin: 7px 0; font-size: 14px; }
+  .bar .track { height: 12px; background: #21262d; border-radius: 6px; overflow: hidden; }
+  .bar .fill { height: 100%; border-radius: 6px; transition: width .4s; }
+  .bar .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .total { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 18px; font-weight: 700; }
+  .note { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  #osnmaBig { font-size: 26px; font-weight: 800; margin-bottom: 8px; }
+  #sats { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+  .sat { font-size: 12px; padding: 2px 6px; border-radius: 4px; background: #1f3a24; color: #7ee787; font-variant-numeric: tabular-nums; }
+  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  button { background: #21262d; color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+  button:hover { border-color: var(--accent); }
+  button.danger { border-color: var(--bad); } button.danger.on { background: var(--bad); color: #fff; }
+  button.primary { border-color: var(--ok); } button.edit { border-color: var(--edit); } button.edit.on { background: var(--edit); color: #111; }
+  button.small { padding: 5px 10px; font-size: 13px; text-align: center; }
+  #transcript { margin-top: 10px; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--muted); white-space: pre-wrap; max-height: 140px; overflow: auto; }
+  #map { height: 430px; border-radius: 8px; border: 1px solid var(--line); background: #0d1117; }
+  #svgmap { display: none; width: 100%; height: 430px; }
+  .mapbar { display: flex; gap: 8px; align-items: center; margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: 400; }
+  #zoneEditor { display: none; margin-top: 10px; padding: 10px 12px; border: 1px solid var(--edit); border-radius: 8px; background: #2a1d10; }
+  #zoneEditor .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 4px 0; }
+  #zoneEditor input[type=text], #zoneEditor input[type=number] { background: #0d1117; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; font-size: 13px; }
+  #zoneEditor input[type=range] { flex: 1; min-width: 160px; }
+  #mapNote { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  #terms { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #terms th { text-align: left; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); padding: 3px 6px; }
+  #terms td { border-bottom: 1px solid #21262d; padding: 3px 6px; }
+  #terms button { padding: 1px 8px; font-size: 12px; }
+  .stale { opacity: .5; }
+  #events { font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; max-height: 240px; overflow: auto; }
+  #events div { border-bottom: 1px solid #21262d; padding: 2px 0; }
+  .t { color: var(--muted); margin-right: 6px; }
+  .g { color: #7ee787; } .r { color: #ffa198; } .y { color: #e3b341; } .b { color: #79c0ff; }
+  .leaflet-container { font: 12px system-ui, sans-serif; }
+  .dev-label { background: rgba(13,17,23,.85); color: #e6edf3; border: 1px solid #30363d; border-radius: 4px; padding: 1px 5px; white-space: nowrap; font-size: 12px; }
+  @media (max-width: 1100px) { main { grid-template-columns: 1fr; grid-template-areas: "access" "osnma" "demo" "map" "events"; } }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>GEO-QSEC · Geo-KMS</h1>
+    <div class="sub">Keys only for nodes that are provably in the right place · Galileo OSNMA + QKD + ML-KEM-768</div>
+  </div>
+  <div class="right">
+    <span id="attackPill" class="pill bad" style="display:none">ATTACK ACTIVE</span>
+    <span id="osnmaPill" class="pill">OSNMA …</span>
+    <span>KMS: <b id="clock">--:--:--</b> <span id="skew"></span></span>
+  </div>
+</header>
+
+<main>
+  <section class="card" id="access">
+    <h2>Access decision</h2>
+    <div id="verdict"><div class="big" id="verdictText">WAITING FOR REQUEST</div><div class="who" id="verdictWho">—</div></div>
+    <ul id="reasons"></ul>
+    <div id="bars" style="margin-top:16px"></div>
+    <div class="total"><span>Trust score</span><span id="score">—</span></div>
+    <div class="note" id="policy"></div>
+  </section>
+
+  <section class="card" id="osnmaCard">
+    <h2>Galileo OSNMA · authenticated truth</h2>
+    <div id="osnmaBig">—</div>
+    <dl class="kv" id="osnmaKv"></dl>
+    <div id="sats"></div>
+  </section>
+
+  <section class="card" id="demo">
+    <h2>Demo controls</h2>
+    <div class="controls">
+      <button class="primary" onclick="exchange()">▶ Key exchange node-01 → dashboard</button>
+      <button class="danger" id="attackBtn" onclick="toggleAttack()">⚠ Attack Galileo nav data</button>
+      <button onclick="api('/admin/move/node-01')">⇢ Move node-01 (2 km)</button>
+      <button onclick="shrinkZone()">◎ Shrink zone</button>
+      <button onclick="api('/admin/qber?qber=0.15')">⚡ Eavesdrop on QKD (QBER 15%)</button>
+      <button onclick="api('/admin/reset')">↺ Reset</button>
+    </div>
+    <div id="transcript"></div>
+  </section>
+
+  <section class="card" id="mapCard">
+    <h2>Map · zone and devices
+      <span class="mapbar">
+        <button class="small" onclick="fitAll()">Fit</button>
+        <button class="small edit" id="editBtn" onclick="toggleEdit()">✎ Define zone</button>
+      </span>
+    </h2>
+    <div id="map"></div>
+    <svg id="svgmap" viewBox="0 0 400 300" role="img" aria-label="Zone and devices"></svg>
+    <div id="zoneEditor">
+      <div class="row"><b>Click the map to place the zone centre.</b> Drag the slider to set the radius.</div>
+      <div class="row">
+        <label>Name <input type="text" id="zName" size="22"></label>
+        <label>Lat <input type="number" id="zLat" step="0.000001" style="width:120px"></label>
+        <label>Lon <input type="number" id="zLon" step="0.000001" style="width:120px"></label>
+      </div>
+      <div class="row">
+        <label>Radius <b id="zRadLabel">—</b> m</label>
+        <input type="range" id="zRad" min="10" max="2000" step="5">
+      </div>
+      <div class="row">
+        <button class="small" onclick="useMyLocation()">⌖ Use this browser's location</button>
+        <button class="small primary" onclick="saveZone()">✔ Save zone</button>
+        <button class="small" onclick="toggleEdit(false)">✕ Cancel</button>
+        <span id="zMsg" class="note"></span>
+      </div>
+    </div>
+    <div id="mapNote"></div>
+    <table id="terms"><thead><tr><th>Terminal</th><th>Distance</th><th>Accuracy</th><th>Last report</th><th>Decision</th><th></th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="card" id="eventsCard">
+    <h2>Event log</h2>
+    <div id="events"></div>
+  </section>
+</main>
+
+<script>
+// ---------------------------------------------------------------- token + API
+const params = new URLSearchParams(location.search);
+if (params.get("t")) sessionStorage.setItem("geokms_token", params.get("t"));
+const TOKEN = sessionStorage.getItem("geokms_token") || "";
+const authHeaders = (h = {}) => TOKEN ? {...h, "X-Token": TOKEN} : h;
+async function api(path, opts = {}) {
+  const r = await fetch(path, {method: "POST", ...opts, headers: authHeaders(opts.headers || {})});
+  let j = {}; try { j = await r.json(); } catch {}
+  if (r.status === 401) alert("Geo-KMS token missing or wrong: open the dashboard as /dashboard?t=<token>");
+  refresh();
+  return j;
+}
+
+const LABELS = {gnss: "GNSS", qkd: "QKD", net: "Network", dev: "Device", time: "Time"};
+let state = null, lastEventT = 0, skewS = 0;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const hhmmss = t => new Date(t * 1000).toLocaleTimeString("en-GB", {hour12: false});
+
+function dist(lat1, lon1, lat2, lon2) {
+  const R = 6371000, toR = Math.PI / 180;
+  const dp = (lat2 - lat1) * toR, dl = (lon2 - lon1) * toR;
+  const a = Math.sin(dp/2)**2 + Math.cos(lat1*toR) * Math.cos(lat2*toR) * Math.sin(dl/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+// ---------------------------------------------------------------- demo buttons
+async function toggleAttack() { await api(`/admin/attack?on=${!(state && state.attack)}`); }
+async function shrinkZone() {
+  const z = state.zones.site;
+  const ds = mobiles().filter(([, d]) => d.lat != null && (d.report_age_s ?? 1e9) < 60).map(([, d]) => dist(d.lat, d.lon, z.lat, z.lon));
+  const r = ds.length ? Math.max(10, Math.round(Math.min(...ds) * 0.5)) : 30;   // half the distance of the closest phone: all phones end up outside
+  await api(`/admin/zone/site/radius?radius_m=${r}`);
+}
+async function exchange() {
+  $("transcript").textContent = "…";
+  const res = await api("/admin/node_exchange");
+  const lines = [res.granted ? "✔ ACCESS GRANTED" : "✘ ACCESS DENIED"];
+  (res.steps || []).forEach(s => lines.push(s));
+  if (!res.granted && res.decision) res.decision.reasons.forEach(r => lines.push("• " + r));
+  $("transcript").textContent = lines.join("\n");
+}
+
+// ---------------------------------------------------------------- map (Leaflet, SVG fallback)
+const mobiles = () => Object.entries(state.devices).filter(([, d]) => d.type === "mobile");
+async function forget(id) { await api(`/admin/forget/${encodeURIComponent(id)}`); }
+const HAS_LEAFLET = typeof L !== "undefined";
+let seenIds = new Set();
+let map, zoneCircle, draftCircle, markers = {}, fitted = false, editing = false, draft = null;
+
+if (HAS_LEAFLET) {
+  map = L.map("map", {zoomControl: true, attributionControl: true}).setView([42.874, 25.32], 16);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: "© OpenStreetMap"}).addTo(map);
+  map.on("click", e => { if (editing) setDraft(e.latlng.lat, e.latlng.lng, draft.radius_m); });
+} else {
+  $("map").style.display = "none"; $("svgmap").style.display = "block";
+  $("editBtn").disabled = true; $("editBtn").title = "Map tiles not available (no internet)";
+}
+
+function decisionColor(id) {
+  const d = state.decisions[id];
+  return !d ? "#8b949e" : d.granted ? "#2ea043" : "#da3633";
+}
+
+function renderMap() {
+  const z = state.zones.site;
+  const mob = mobiles();
+  $("mapNote").textContent = `Zone "${z.name}" r=${Math.round(z.radius_m)} m · ${mob.filter(([, d]) => d.lat != null).length} mobile terminal(s) reporting · new phones join via /phone?d=phone-02`;
+  $("terms").querySelector("tbody").innerHTML = mob.map(([id, d]) => {
+    const dec = state.decisions[id], stale = (d.report_age_s ?? 1e9) > state.policy.terminal_max_age_s;
+    const verdict = !dec ? "—" : `<span class="${dec.granted ? "g" : "r"}">${dec.granted ? "GRANT" : "DENY"} ${dec.score}</span>`;
+    return `<tr class="${stale ? "stale" : ""}"><td>${esc(id)}${d.compromised ? ' <span class="r">BLOCKED</span>' : ""}</td>
+      <td>${d.lat != null ? dist(d.lat, d.lon, z.lat, z.lon).toFixed(0) + " m" : "—"}</td>
+      <td>${d.accuracy_m != null ? Math.round(d.accuracy_m) + " m" : "—"}</td>
+      <td>${d.report_age_s != null ? d.report_age_s.toFixed(0) + " s ago" : "never"}</td>
+      <td>${verdict}</td><td><button onclick="forget('${esc(id)}')" title="remove from the map">✕</button></td></tr>`;
+  }).join("") || `<tr><td colspan="6" class="note">No phones yet. Open /phone?d=phone-01 on a phone.</td></tr>`;
+  if (!HAS_LEAFLET) return renderSvgMap();
+
+  const zstyle = {color: "#388bfd", weight: 2, dashArray: "6 5", fillColor: "#388bfd", fillOpacity: 0.12};
+  if (!zoneCircle) zoneCircle = L.circle([z.lat, z.lon], {radius: z.radius_m, ...zstyle}).addTo(map);
+  zoneCircle.setLatLng([z.lat, z.lon]); zoneCircle.setRadius(z.radius_m);
+  zoneCircle.bindTooltip(`${esc(z.name)} · r=${Math.round(z.radius_m)} m`);
+
+  for (const mid of Object.keys(markers)) {
+    const base = mid.replace(/_acc$/, "");
+    if (!state.devices[base] || state.devices[base].lat == null) { markers[mid].remove(); delete markers[mid]; }
+  }
+  for (const [id, d] of Object.entries(state.devices)) {
+    if (id === "dashboard" || d.lat == null) { if (markers[id]) { markers[id].remove(); delete markers[id]; } continue; }
+    const color = decisionColor(id);
+    const label = id + (d.compromised ? " · BLOCKED" : "");
+    const html = d.type === "mobile"
+      ? `<div style="width:18px;height:18px;border-radius:50%;background:${color};border:2px solid #fff;box-shadow:0 0 0 2px ${color}55"></div>`
+      : `<div style="width:18px;height:18px;background:${color};border:2px solid #fff"></div>`;
+    const icon = L.divIcon({html, className: "", iconSize: [18, 18], iconAnchor: [9, 9]});
+    if (!markers[id]) {
+      markers[id] = L.marker([d.lat, d.lon], {icon}).addTo(map)
+        .bindTooltip(label, {permanent: true, direction: "right", offset: [12, 0], className: "dev-label"});
+    }
+    markers[id].setLatLng([d.lat, d.lon]); markers[id].setIcon(icon); markers[id].setTooltipContent(label);
+    if (d.type === "mobile" && d.accuracy_m) {
+      if (!markers[id + "_acc"]) markers[id + "_acc"] = L.circle([d.lat, d.lon], {radius: d.accuracy_m, color, weight: 1, fillOpacity: 0.06}).addTo(map);
+      markers[id + "_acc"].setLatLng([d.lat, d.lon]); markers[id + "_acc"].setRadius(d.accuracy_m); markers[id + "_acc"].setStyle({color});
+    }
+  }
+  const ids = Object.entries(state.devices).filter(([, d]) => d.lat != null).map(([id]) => id);
+  if (ids.some(id => !seenIds.has(id))) { ids.forEach(id => seenIds.add(id)); fitted = false; }   // refit when a new phone appears
+  if (!fitted && !editing) { fitAll(); fitted = true; }
+}
+
+function fitAll() {
+  if (!HAS_LEAFLET || !state) return;
+  const b = zoneCircle.getBounds();
+  Object.entries(state.devices).forEach(([id, d]) => { if (id !== "dashboard" && d.lat != null) b.extend([d.lat, d.lon]); });
+  map.fitBounds(b.pad(0.15));
+}
+
+function renderSvgMap() {
+  const z = state.zones.site, svg = $("svgmap");
+  const k = Math.cos(z.lat * Math.PI / 180) * 111320;
+  const pts = Object.entries(state.devices).filter(([id, d]) => d.lat != null && id !== "dashboard")
+    .map(([id, d]) => ({id, d, x: (d.lon - z.lon) * k, y: (d.lat - z.lat) * 111320}));
+  let span = z.radius_m * 1.5; pts.forEach(p => span = Math.max(span, Math.hypot(p.x, p.y) * 1.15));
+  const s = 130 / span, cx = 200, cy = 150;
+  let h = `<rect width="400" height="300" fill="#0d1117"/><circle cx="${cx}" cy="${cy}" r="${z.radius_m * s}" fill="rgba(56,139,253,.12)" stroke="#388bfd" stroke-dasharray="5 4"/>`;
+  h += `<text x="${cx}" y="${cy + z.radius_m * s + 14}" text-anchor="middle" fill="#79c0ff" font-size="11">${esc(z.name)} · r=${Math.round(z.radius_m)} m</text>`;
+  pts.forEach(p => {
+    const x = cx + p.x * s, y = cy - p.y * s, c = decisionColor(p.id);
+    h += p.d.type === "mobile" ? `<circle cx="${x}" cy="${y}" r="7" fill="${c}" stroke="#fff"/>` : `<rect x="${x-7}" y="${y-7}" width="14" height="14" fill="${c}" stroke="#fff"/>`;
+    const lbl = esc(p.id + (p.d.compromised ? " · BLOCKED" : ""));
+    h += p.d.type === "mobile"
+      ? `<text x="${x + 11}" y="${y - 8}" fill="#e6edf3" font-size="12">${lbl}</text>`
+      : `<text x="${x - 12}" y="${y + 4}" text-anchor="end" fill="#e6edf3" font-size="12">${lbl}</text>`;   // fixed nodes: label on the left
+  });
+  svg.innerHTML = h;
+}
+
+// ---------------------------------------------------------------- zone editor
+function toggleEdit(force) {
+  editing = force === undefined ? !editing : force;
+  $("editBtn").classList.toggle("on", editing);
+  $("zoneEditor").style.display = editing ? "block" : "none";
+  $("map").style.cursor = editing ? "crosshair" : "";
+  if (editing) {
+    const z = state.zones.site;
+    $("zName").value = z.name || "";
+    setDraft(z.lat, z.lon, z.radius_m);
+  } else if (draftCircle) { draftCircle.remove(); draftCircle = null; $("zMsg").textContent = ""; }
+}
+function setDraft(lat, lon, r) {
+  draft = {lat, lon, radius_m: r};
+  $("zLat").value = lat.toFixed(6); $("zLon").value = lon.toFixed(6);
+  $("zRad").max = Math.max(2000, Math.ceil(r)); $("zRad").value = r; $("zRadLabel").textContent = Math.round(r);
+  if (!draftCircle) draftCircle = L.circle([lat, lon], {radius: r, color: "#f0883e", weight: 2, fillColor: "#f0883e", fillOpacity: 0.15}).addTo(map);
+  draftCircle.setLatLng([lat, lon]); draftCircle.setRadius(r);
+}
+$("zRad").addEventListener("input", e => setDraft(draft.lat, draft.lon, Number(e.target.value)));
+$("zLat").addEventListener("change", () => setDraft(Number($("zLat").value), draft.lon, draft.radius_m));
+$("zLon").addEventListener("change", () => setDraft(draft.lat, Number($("zLon").value), draft.radius_m));
+function useMyLocation() {
+  if (!navigator.geolocation) { $("zMsg").textContent = "no geolocation in this browser"; return; }
+  $("zMsg").textContent = "locating…";
+  navigator.geolocation.getCurrentPosition(p => { setDraft(p.coords.latitude, p.coords.longitude, draft.radius_m); map.setView([p.coords.latitude, p.coords.longitude], 17); $("zMsg").textContent = `±${Math.round(p.coords.accuracy)} m`; },
+                                           e => { $("zMsg").textContent = "location error: " + e.message; }, {enableHighAccuracy: true});
+}
+async function saveZone() {
+  const body = {...draft, name: $("zName").value};
+  const res = await api("/admin/zone/site", {headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  if (res.lat != null) { toggleEdit(false); fitted = false; } else $("zMsg").textContent = "save failed: " + JSON.stringify(res.detail || res);
+}
+
+// ---------------------------------------------------------------- panels
+function renderDecision(d) {
+  const v = $("verdict");
+  if (!d) { v.className = ""; $("verdictText").textContent = "WAITING FOR REQUEST"; $("verdictWho").textContent = "—"; $("reasons").innerHTML = ""; $("bars").innerHTML = ""; $("score").textContent = "—"; return; }
+  v.className = d.granted ? "ok" : "bad";
+  $("verdictText").textContent = d.granted ? "ACCESS GRANTED" : "ACCESS DENIED";
+  $("verdictWho").textContent = `${d.sae_id} · ${d.action || ""} · ${hhmmss(d.t)}`;
+  $("reasons").innerHTML = (d.reasons || []).map(r => `<li>${esc(r)}</li>`).join("");
+  const mins = state.policy.minimums;
+  $("bars").innerHTML = Object.keys(LABELS).map(k => {
+    const val = d.components[k], bad = mins[k] != null && val < mins[k];
+    const color = bad ? "var(--bad)" : val < 90 ? "var(--warn)" : "var(--ok)";
+    return `<div class="bar"><span>${LABELS[k]}</span><div class="track"><div class="fill" style="width:${val}%;background:${color}"></div></div><span class="val">${val}</span></div>`;
+  }).join("");
+  $("score").textContent = `${d.score} / 100`;
+  $("score").style.color = d.granted ? "#7ee787" : "#ffa198";
+}
+
+function renderOsnma() {
+  const st = state.station, age = state.station_age_s;
+  const fresh = st && age != null && age <= state.policy.station_max_age_s, ok = fresh && st.osnma_ok;
+  $("osnmaPill").className = "pill " + (ok ? "ok" : "bad");
+  $("osnmaPill").textContent = ok ? "OSNMA OK" : "OSNMA FAIL";
+  $("osnmaBig").innerHTML = !st ? '<span class="r">no data from bridge</span>'
+    : ok ? '<span class="g">✔ AUTHENTIC DATA</span>' : `<span class="r">✘ ${fresh ? "VERIFICATION FAILED" : "NO FRESH STATUS"}</span>`;
+  if (!st) { $("osnmaKv").innerHTML = ""; $("sats").innerHTML = ""; return; }
+  const rows = [
+    ["Satellites", `${st.n_auth_sats ?? "—"} authenticated`],
+    ["Tags", `<span class="g">${st.n_tags_ok ?? 0} OK</span> · <span class="${st.n_failed ? "r" : ""}">${st.n_failed ?? 0} FAIL</span>`],
+    ["Public key", `ECDSA P-256 · PKID ${st.pkid ?? "—"}`],
+    ["Status", `${st.osnmalib_state ?? "—"} · ${st.nmas ?? "—"} · ${st.cpks ?? "—"}`],
+    ["GST", st.gst ? `WN ${st.gst[0]} · TOW ${st.gst[1]}` : "—"],
+    ["Source", `${st.source === "TamperingInput" ? "OSNMAlib (geoqsec_run)" : (st.source ?? "—")} · ${age != null ? age.toFixed(0) : "—"} s ago`],
+  ];
+  if (!ok && st.reasons && st.reasons.length) rows.push(["Reason", `<span class="r">${esc(st.reasons.join("; "))}</span>`]);
+  $("osnmaKv").innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  $("sats").innerHTML = (st.auth_sats || []).map(s => `<span class="sat">E${String(s).padStart(2, "0")}</span>`).join("");
+}
+
+function renderEvents() {
+  const box = $("events");
+  const fresh = state.events.filter(e => e.t > lastEventT);
+  if (!fresh.length) return;
+  lastEventT = fresh[fresh.length - 1].t;
+  fresh.forEach(e => {
+    let cls = "b", text = "";
+    if (e.kind === "decision") { cls = e.granted ? "g" : "r"; text = `${e.granted ? "GRANT" : "DENY "} ${e.sae_id} · ${e.action} · ${e.score}` + (e.reasons.length ? ` · ${e.reasons.join("; ")}` : ""); }
+    else if (e.kind === "key_issued") { cls = "g"; text = `key ${e.key_IDs[0].slice(0, 8)}… ${e.master} → ${e.slave}` + (e.key_type ? ` (${e.key_type}, ${e.fingerprint})` : ""); }
+    else if (e.kind === "key_delivered") { cls = "g"; text = `key ${e.key_ID.slice(0, 8)}… delivered to ${e.to}`; }
+    else if (e.kind === "osnma") { cls = e.osnma_ok ? "g" : "r"; text = `OSNMA ${e.osnma_ok ? "OK" : "FAIL"}` + (e.reasons && e.reasons.length ? ` · ${e.reasons.join("; ")}` : ""); }
+    else if (e.kind === "alarm") { cls = "r"; text = `ALARM ${e.sae_id}: ${e.message}`; }
+    else if (e.kind === "admin") { cls = "y"; text = e.message; }
+    else if (e.kind === "position") { if (!e.implausible) return; cls = "r"; text = `position ${e.sae_id} ${e.lat.toFixed(5)}, ${e.lon.toFixed(5)} · ${e.implausible}`; }
+    else return;
+    const div = document.createElement("div");
+    div.innerHTML = `<span class="t">${hhmmss(e.t)}</span><span class="${cls}">${esc(text)}</span>`;
+    box.prepend(div);
+  });
+  while (box.children.length > 150) box.lastChild.remove();
+}
+
+async function refresh() {
+  try {
+    const t0 = Date.now() / 1000;
+    const r = await fetch("/state", {headers: authHeaders()});
+    if (r.status === 401) { $("osnmaPill").textContent = "TOKEN REQUIRED (?t=…)"; $("osnmaPill").className = "pill bad"; return; }
+    state = await r.json();
+    skewS = state.server_time - (t0 + Date.now() / 1000) / 2;
+  } catch (e) { $("osnmaPill").textContent = "KMS unreachable"; $("osnmaPill").className = "pill bad"; return; }
+  // the phone's accuracy lives in the terminal report
+  for (const [id, rep] of Object.entries(state.terminals)) if (state.devices[id]) state.devices[id].accuracy_m = rep.accuracy_m;
+  $("clock").textContent = hhmmss(state.server_time);
+  $("skew").innerHTML = Math.abs(skewS) > 5 ? `<span class="pill warn">clock off by ${skewS.toFixed(0)} s</span>` : "";
+  $("attackPill").style.display = state.attack ? "" : "none";
+  $("attackBtn").classList.toggle("on", !!state.attack);
+  $("attackBtn").textContent = state.attack ? "⚠ Attack is ON (stop)" : "⚠ Attack Galileo nav data";
+  $("policy").textContent = `Threshold ${state.policy.threshold}; minimums: GNSS ${state.policy.minimums.gnss}, QKD ${state.policy.minimums.qkd}, device ${state.policy.minimums.dev} · QKD pool ${state.qkd.pool} keys, QBER ${(state.qkd.qber * 100).toFixed(0)}% · PQC ${state.pqc || "none"}`;
+  renderDecision(state.last_decision);
+  renderOsnma();
+  renderMap();
+  renderEvents();
+}
+
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

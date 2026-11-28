@@ -1,0 +1,63 @@
+# GEO-QSEC on the home server:  docker compose up -d --build
+name: geoqsec
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  geo-kms:
+    build: ./kms
+    image: geoqsec/geo-kms:latest
+    restart: unless-stopped
+    environment:
+      GEOKMS_TOKEN: ${GEOKMS_TOKEN:-}        # empty = no token (LAN only!)
+      GEOKMS_MQTT_HOST: mosquitto
+      TZ: ${TZ:-Europe/Sofia}
+    volumes:
+      - ./data:/data                 # zones.json saved from the dashboard lives here
+    ports:
+      - "${GEOKMS_BIND:-0.0.0.0}:${GEOKMS_PORT:-8000}:8000"   # HAProxy backend -> homeserver:8000
+    logging: *logging
+
+  osnma:                             # OSNMAlib on live Galileo data from Galmon (needs outbound TCP 10000)
+    build: ./osnma
+    image: geoqsec/osnma:latest
+    restart: unless-stopped
+    environment: { TZ: "${TZ:-Europe/Sofia}" }
+    volumes: [ "shared:/shared" ]
+    logging: *logging
+
+  bridge:                            # status JSON -> verdict -> POST to Geo-KMS; mirrors the attack flag back
+    image: geoqsec/osnma:latest
+    pull_policy: never
+    restart: unless-stopped
+    depends_on: [ geo-kms, osnma ]
+    environment:
+      GEOKMS_TOKEN: ${GEOKMS_TOKEN:-}
+      TZ: ${TZ:-Europe/Sofia}
+    command: ["python", "/opt/bridge.py", "--status", "/shared/last_state.json",
+              "--kms", "http://geo-kms:8000/station/status", "--attack-flag", "/shared/attack"]
+    volumes: [ "shared:/shared" ]
+    logging: *logging
+
+  node-01:                           # virtual node: hybrid key exchange every 20 s (optional)
+    image: geoqsec/geo-kms:latest
+    profiles: [ "node" ]
+    pull_policy: never
+    restart: unless-stopped
+    depends_on: [ geo-kms ]
+    environment: { GEOKMS_TOKEN: "${GEOKMS_TOKEN:-}" }
+    command: ["python", "node.py", "--kms", "http://geo-kms:8000", "--loop", "20"]
+    logging: *logging
+
+  mosquitto:                         # only for the optional ESP32 "door"
+    image: eclipse-mosquitto:2
+    profiles: [ "esp32" ]
+    restart: unless-stopped
+    command: ["mosquitto", "-c", "/mosquitto-no-auth.conf"]
+    ports: [ "1883:1883" ]
+    logging: *logging
+
+volumes:
+  shared:

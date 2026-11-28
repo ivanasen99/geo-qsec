@@ -1,0 +1,65 @@
+{
+  "_comment": "GEO-QSEC Geo-KMS config. Set ONLY zones.site lat/lon (right-click in Google Maps copies them). Stationary devices without lat/lon sit at the centre of their zone; give them their own lat/lon only if they are installed elsewhere inside the zone. Mobile devices report their position themselves. Extra phones enrol themselves: open /phone?d=phone-02 (name must match auto_enroll.pattern).",
+  "zones": {
+    "site": {
+      "lat": 42.874,
+      "lon": 25.32,
+      "radius_m": 250,
+      "name": "TU Gabrovo (demo site)"
+    }
+  },
+  "devices": {
+    "node-01": {
+      "type": "stationary",
+      "zone": "site",
+      "name": "Trusted key node (virtual)"
+    },
+    "phone-01": {
+      "type": "mobile",
+      "zone": "site",
+      "name": "Mobile terminal (Android phone)"
+    },
+    "dashboard": {
+      "type": "stationary",
+      "zone": "site",
+      "name": "Operator dashboard (receiving SAE)"
+    }
+  },
+  "auto_enroll": {
+    "enabled": true,
+    "pattern": "phone-[a-z0-9-]{1,24}",
+    "zone": "site",
+    "max_devices": 20
+  },
+  "policy": {
+    "threshold": 80,
+    "weights": {
+      "gnss": 0.3,
+      "qkd": 0.25,
+      "net": 0.15,
+      "dev": 0.2,
+      "time": 0.1
+    },
+    "minimums": {
+      "gnss": 80,
+      "qkd": 70,
+      "dev": 80
+    },
+    "station_max_age_s": 15,
+    "terminal_max_age_s": 60,
+    "max_speed_mps": 50,
+    "max_accuracy_m": 100,
+    "max_clock_skew_s": 5
+  },
+  "qkd_emulator": {
+    "keys_per_second": 5,
+    "pool_size": 500,
+    "qber": 0.02,
+    "qber_abort": 0.11
+  },
+  "mqtt": {
+    "host": "localhost",
+    "port": 1883,
+    "enabled": true
+  }
+}
