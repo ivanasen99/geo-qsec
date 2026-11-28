@@ -108,9 +108,9 @@ The ~60 s comes from OSNMA itself: TESLA keys are disclosed about 30 s after the
 | Name | Role |
 |---|---|
 | Ivan Kazanlakliev | Tech lead: security, networks, OSNMA, Geo-KMS |
-| Kaloyan Tsankov | |
-| deyvid98 | |
-| | |
+| Kaloyan Tsankov | Product & Business Lead |
+| Deyvid Vasilev  | Pitch & Market Research Lead |
+| Krisi Georgieva | Frontend & UX Engineer |
 
 ## Acknowledgements and licences
 
